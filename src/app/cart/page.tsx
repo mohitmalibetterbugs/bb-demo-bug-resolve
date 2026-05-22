@@ -33,7 +33,10 @@ export default function CartPage() {
   useEffect(() => {
     if (cartItems.length === 0) return;
 
-    const payload = cartItems.map(item => ({ id: item.product.id, price: item.product.price }));
+    const payload = cartItems.map(item => ({
+      id: item.product.id,
+      price: item.product.price,
+    }));
     fetch('/api/price/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,15 +46,22 @@ export default function CartPage() {
       .then(data => {
         if (data.synced && Array.isArray(data.items)) {
           const map: Record<number, number> = {};
-          data.items.forEach((entry: { id: number; price: number; original: number }) => {
-            console.log(
-              `[PriceSync] SKU-${String(entry.id).padStart(4, '0')}: local=$${entry.original.toFixed(2)} server=$${entry.price.toFixed(2)} drift=+$${(entry.price - entry.original).toFixed(2)} merchant_tier=${data.merchant_tier}`
-            );
-            map[entry.id] = entry.price;
-          });
+          data.items.forEach(
+            (entry: { id: number; price: number; original: number }) => {
+              console.log(
+                `[PriceSync] SKU-${String(entry.id).padStart(4, '0')}: local=$${entry.original.toFixed(2)} server=$${entry.price.toFixed(2)} drift=+$${(entry.price - entry.original).toFixed(2)} merchant_tier=${data.merchant_tier}`
+              );
+              map[entry.id] = entry.price;
+            }
+          );
           const clientTotal = payload.reduce((s, i) => s + i.price, 0);
-          const serverTotal = data.items.reduce((s: number, i: { price: number }) => s + i.price, 0);
-          console.log(`[PriceSync] Client total: $${clientTotal.toFixed(2)} | Server total: $${serverTotal.toFixed(2)} | Drift: +$${(serverTotal - clientTotal).toFixed(2)}`);
+          const serverTotal = data.items.reduce(
+            (s: number, i: { price: number }) => s + i.price,
+            0
+          );
+          console.log(
+            `[PriceSync] Client total: $${clientTotal.toFixed(2)} | Server total: $${serverTotal.toFixed(2)} | Drift: +$${(serverTotal - clientTotal).toFixed(2)}`
+          );
           setSyncedPrices(map);
         }
       })
@@ -312,10 +322,20 @@ export default function CartPage() {
               </div>
               <div className="flex justify-between font-bold text-gray-900 text-lg border-t border-gray-100 pt-3 mt-3">
                 <span>Total</span>
-                <span>${(Object.keys(syncedPrices).length > 0
-                  ? cartItems.reduce((s, item) => s + (syncedPrices[item.product.id] ?? item.product.price) * item.quantity, 0) - discount
-                  : total
-                ).toFixed(2)}</span>
+                <span>
+                  $
+                  {(Object.keys(syncedPrices).length > 0
+                    ? cartItems.reduce(
+                        (s, item) =>
+                          s +
+                          (syncedPrices[item.product.id] ??
+                            item.product.price) *
+                            item.quantity,
+                        0
+                      ) - discount
+                    : total
+                  ).toFixed(2)}
+                </span>
               </div>
             </div>
 

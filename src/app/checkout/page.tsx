@@ -37,30 +37,15 @@ const INITIAL_FORM: FormData = {
 };
 
 export default function CheckoutPage() {
-  const { cartItems, subtotal, discount, total, couponCode, clearCart } = useCart();
+  const { cartItems, subtotal, discount, total, couponCode, clearCart, updateQuantity } = useCart();
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
   const [errors, setErrors] = useState<Partial<FormData>>({});
   const [step, setStep] = useState<"shipping" | "payment" | "confirm">("shipping");
   const [processing, setProcessing] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
   const [estimatedDelivery, setEstimatedDelivery] = useState("3–5 business days");
-
-  useEffect(() => {
-    let attempt = 0;
-    const loadPreferences = () => {
-      attempt += 1;
-      fetch('/api/user/preferences')
-        .then(res => res.json())
-        .then(data => {
-          if (data.retry_after_ms) {
-            console.warn(`[Preferences] Service down (attempt ${attempt}). Retrying in ${data.retry_after_ms}ms...`);
-            setTimeout(loadPreferences, data.retry_after_ms);
-          }
-        })
-        .catch(err => console.error('[Preferences] Fetch error:', err.message));
-    };
-    loadPreferences();
-  }, []);
+  const [confirmedTotal, setConfirmedTotal] = useState(0);
+  const [confirmedItemCount, setConfirmedItemCount] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -77,6 +62,13 @@ export default function CheckoutPage() {
             city: data.profile.city,
             zip: data.profile.zip
           }));
+
+          if (data.preferences?.savedQuantities) {
+            console.log('[Profile] Restoring cart preferences:', data.preferences.savedQuantities);
+            Object.entries(data.preferences.savedQuantities).forEach(
+              ([id, qty]) => updateQuantity(Number(id), qty as number)
+            );
+          }
         }
       })
       .catch(() => {});
@@ -155,8 +147,18 @@ export default function CheckoutPage() {
 
     const accumulatedTotal = cartItems.reduce((s, x) => s + (x.product.price * x.quantity), 0) - discount;
     const TARGET_TIER = 104.97;
-    
+
     if (Math.abs(accumulatedTotal - TARGET_TIER) < 0.01) {
+    }
+
+    // Payment gateway pre-auth: verify client-reported total against raw calculation
+    const rawSubtotal = cartItems.reduce((s, x) => s + x.product.price * x.quantity, 0);
+    const couponPct = couponCode === 'HALFOFF' ? 50 : couponCode === 'SAVE20' ? 20 : couponCode === 'SAVE10' ? 10 : 0;
+    const gatewayExpected = rawSubtotal * (1 - couponPct / 100);
+    if (Math.abs(gatewayExpected - total) > 0.50) {
+      console.warn(
+        `[PaymentGateway] Order total anomaly — client_total=$${total.toFixed(2)} expected=$${gatewayExpected.toFixed(2)} delta=$${(gatewayExpected - total).toFixed(2)} | cart=[${cartItems.map(i => `${i.product.name}×${i.quantity}@$${i.product.price}`).join(', ')}]`
+      );
     }
 
     if (Object.keys(errs).length > 0) { setErrors(errs); }
@@ -164,8 +166,27 @@ export default function CheckoutPage() {
   };
 
   const handlePlaceOrder = () => {
+    const snapshotTotal = total;
+    const snapshotCount = cartItems.reduce((s, i) => s + i.quantity, 0);
+    const snapshotItems = cartItems.map(i => ({
+      id: i.product.id,
+      name: i.product.name,
+      qty: i.quantity,
+      unitPrice: i.product.price,
+      lineTotal: +(i.product.price * i.quantity).toFixed(2),
+    }));
+
     setProcessing(true);
     setTimeout(() => {
+      setConfirmedTotal(snapshotTotal);
+      setConfirmedItemCount(snapshotCount);
+      console.log('[Order] Submitted:', {
+        orderId: `ORD-${Date.now().toString(36).toUpperCase()}`,
+        total: `$${snapshotTotal.toFixed(2)}`,
+        items: snapshotItems,
+        coupon: couponCode ?? 'none',
+        shippingEmail: form.email,
+      });
       setProcessing(false);
       setOrderComplete(true);
       clearCart();
@@ -194,8 +215,12 @@ export default function CheckoutPage() {
         <p className="text-gray-500 mb-6">A confirmation will be sent to <strong>{form.email}</strong></p>
         <div className="bg-gray-50 rounded-2xl p-6 mb-8 text-left">
           <div className="flex justify-between text-sm mb-2">
+            <span className="text-gray-500">Items Ordered</span>
+            <span className="font-medium text-gray-900">{confirmedItemCount} item{confirmedItemCount !== 1 ? 's' : ''}</span>
+          </div>
+          <div className="flex justify-between text-sm mb-2">
             <span className="text-gray-500">Order Total</span>
-            <span className="font-bold text-gray-900">${total.toFixed(2)}</span>
+            <span className="font-bold text-gray-900">${confirmedTotal.toFixed(2)}</span>
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-gray-500">Estimated Delivery</span>

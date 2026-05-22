@@ -109,6 +109,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const discount = subtotal * (discountPercent / 100);
   const total = roundedTotal;
 
+  if (typeof window !== 'undefined' && rehydratedDiscount > 0 && discountPercent > 0) {
+    const trueSubtotal = cartItems.reduce((s, i) => s + i.product.price * i.quantity, 0);
+    const effectivePct = (1 - (1 - rehydratedDiscount / 100) * (1 - discountPercent / 100)) * 100;
+    console.debug(
+      `[CartContext] Compound discount active — rehydrated=${rehydratedDiscount}% coupon=${discountPercent}% effective=${effectivePct.toFixed(1)}% | raw_subtotal=$${trueSubtotal.toFixed(2)} charged=$${total.toFixed(2)} expected=$${(trueSubtotal * (1 - discountPercent / 100)).toFixed(2)}`
+    );
+  }
+
   const applyCoupon = useCallback(async (code: string) => {
     const upper = code.toUpperCase();
 
