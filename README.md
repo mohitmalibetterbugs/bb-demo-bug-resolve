@@ -1,4 +1,4 @@
-# ShopifyX — BetterBugs AI Debugging Testbed 🐛
+# shopiX — BetterBugs AI Debugging Testbed 🐛
 
 This repository is a purposely engineered, highly complex Next.js application acting as a testbed for testing BetterBugs' AI Debugging capabilities. It features an e-commerce storefront loaded with 14 deep logical defects, concurrent race conditions, and misleading asynchronous APIs designed to trick human debuggers.
 
